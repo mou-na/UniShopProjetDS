@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions
+  xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+  id="Definitions_07iakyt"
+  targetNamespace="http://bpmn.io/schema/bpmn"
+  exporter="Camunda Modeler"
+  exporterVersion="5.54.0"
+  modeler:executionPlatform="Camunda Platform"
+  modeler:executionPlatformVersion="7.24.0">
+
+  <bpmn:process
+    id="Process_0gc3rrv"
+    name="Traitement d'une commande UniShop"
+    isExecutable="true"
+    camunda:historyTimeToLive="180">
+
+    <bpmn:startEvent id="StartEvent_1" name="Début" />
+
+    <!-- Retrieve product -->
+    <bpmn:serviceTask
+      id="Task_GetProduit"
+      name="Récupérer le produit">
+
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+
+          <camunda:inputOutput>
+            <camunda:inputParameter name="url">
+              ${'http://localhost:8081/api/produits/'.concat(produitId)}
+            </camunda:inputParameter>
+
+            <camunda:inputParameter name="method">
+              GET
+            </camunda:inputParameter>
+
+            <camunda:outputParameter name="produitResponse">
+              ${response}
+            </camunda:outputParameter>
+          </camunda:inputOutput>
+
+        </camunda:connector>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+
+    <!-- Extract stock -->
+    <bpmn:scriptTask
+      id="Task_ExtractStock"
+      name="Extraire le stock"
+      scriptFormat="javascript">
+
+      <bpmn:script><![CDATA[
+        var produit = JSON.parse(execution.getVariable("produitResponse"));
+        execution.setVariable("stockDisponible", produit.stock);
+      ]]></bpmn:script>
+    </bpmn:scriptTask>
+
+    <!-- Stock decision -->
+    <bpmn:exclusiveGateway
+      id="Gateway_Stock"
+      name="Stock suffisant ?"
+      default="Flow_Insufficient" />
+
+    <!-- Create order -->
+    <bpmn:serviceTask
+      id="Task_CreateCommande"
+      name="Créer la commande">
+
+      <bpmn:extensionElements>
+        <camunda:connector>
+          <camunda:connectorId>http-connector</camunda:connectorId>
+
+          <camunda:inputOutput>
+
+            <camunda:inputParameter name="url">
+              http://localhost:8081/api/commandes
+            </camunda:inputParameter>
+
+            <camunda:inputParameter name="method">
+              POST
+            </camunda:inputParameter>
+
+            <camunda:inputParameter name="headers">
+              <camunda:map>
+                <camunda:entry key="Content-Type">application/json</camunda:entry>
+              </camunda:map>
+            </camunda:inputParameter>
+
+            <camunda:inputParameter name="payload">
+              <camunda:script scriptFormat="javascript"><![CDATA[
+                JSON.stringify({
+                  nom: execution.getVariable("nom"),
+                  email: execution.getVariable("email"),
+                  produitId: execution.getVariable("produitId"),
+                  quantite: execution.getVariable("quantite")
+                });
+              ]]></camunda:script>
+            </camunda:inputParameter>
+
+            <camunda:outputParameter name="commandeResponse">
+              ${response}
+            </camunda:outputParameter>
+
+          </camunda:inputOutput>
+        </camunda:connector>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent
+      id="EndEvent_Success"
+      name="Commande confirmée" />
+
+    <bpmn:endEvent
+      id="EndEvent_Error"
+      name="Stock insuffisant" />
+
+    <!-- Sequence flows -->
+    <bpmn:sequenceFlow
+      id="Flow_1"
+      sourceRef="StartEvent_1"
+      targetRef="Task_GetProduit" />
+
+    <bpmn:sequenceFlow
+      id="Flow_2"
+      sourceRef="Task_GetProduit"
+      targetRef="Task_ExtractStock" />
+
+    <bpmn:sequenceFlow
+      id="Flow_Extract"
+      sourceRef="Task_ExtractStock"
+      targetRef="Gateway_Stock" />
+
+    <bpmn:sequenceFlow
+      id="Flow_Sufficient"
+      sourceRef="Gateway_Stock"
+      targetRef="Task_CreateCommande">
+
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">
+        ${stockDisponible >= quantite}
+      </bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow
+      id="Flow_Insufficient"
+      sourceRef="Gateway_Stock"
+      targetRef="EndEvent_Error" />
+
+    <bpmn:sequenceFlow
+      id="Flow_3"
+      sourceRef="Task_CreateCommande"
+      targetRef="EndEvent_Success" />
+
+  </bpmn:process>
+
+  <!-- Diagram representation -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane
+      id="BPMNPlane_1"
+      bpmnElement="Process_0gc3rrv">
+
+      <bpmndi:BPMNShape
+        id="StartEvent_1_di"
+        bpmnElement="StartEvent_1">
+        <dc:Bounds x="160" y="102" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape
+        id="Task_GetProduit_di"
+        bpmnElement="Task_GetProduit">
+        <dc:Bounds x="260" y="80" width="130" height="80" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape
+        id="Task_ExtractStock_di"
+        bpmnElement="Task_ExtractStock">
+        <dc:Bounds x="440" y="80" width="140" height="80" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape
+        id="Gateway_Stock_di"
+        bpmnElement="Gateway_Stock"
+        isMarkerVisible="true">
+        <dc:Bounds x="640" y="95" width="50" height="50" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape
+        id="Task_CreateCommande_di"
+        bpmnElement="Task_CreateCommande">
+        <dc:Bounds x="780" y="80" width="140" height="80" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape
+        id="EndEvent_Success_di"
+        bpmnElement="EndEvent_Success">
+        <dc:Bounds x="1010" y="102" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape
+        id="EndEvent_Error_di"
+        bpmnElement="EndEvent_Error">
+        <dc:Bounds x="647" y="280" width="36" height="36" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="196" y="120" />
+        <di:waypoint x="260" y="120" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="390" y="120" />
+        <di:waypoint x="440" y="120" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Flow_Extract_di" bpmnElement="Flow_Extract">
+        <di:waypoint x="580" y="120" />
+        <di:waypoint x="640" y="120" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Flow_Sufficient_di" bpmnElement="Flow_Sufficient">
+        <di:waypoint x="690" y="120" />
+        <di:waypoint x="780" y="120" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Flow_Insufficient_di" bpmnElement="Flow_Insufficient">
+        <di:waypoint x="665" y="145" />
+        <di:waypoint x="665" y="280" />
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="920" y="120" />
+        <di:waypoint x="1010" y="120" />
+      </bpmndi:BPMNEdge>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+</bpmn:definitions>
